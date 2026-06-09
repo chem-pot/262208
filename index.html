@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>분자 구조 3D 시뮬레이터</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #0a0a2e 0%, #1a1a4e 50%, #0a0a2e 100%);
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .title {
+            text-align: center; padding: 10px; font-size: 20px; font-weight: bold;
+            color: #88ccff; text-shadow: 0 0 20px rgba(136,204,255,0.5);
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(136,204,255,0.3);
+        }
+        .molecule-selector {
+            display: flex; justify-content: center; align-items: center;
+            gap: 8px; padding: 10px;
+            background: rgba(0,0,0,0.4);
+            border-bottom: 1px solid rgba(136,204,255,0.2);
+            flex-wrap: wrap;
+        }
+        .category-label { font-size: 11px; color: #aaa; margin-right: 4px; }
+        .mol-btn {
+            padding: 6px 14px;
+            border: 1px solid rgba(136,204,255,0.4);
+            border-radius: 20px;
+            background: rgba(136,204,255,0.1);
+            color: #88ccff; cursor: pointer;
+            font-size: 14px; font-weight: bold;
+            transition: all 0.3s; position: relative;
+        }
+        .mol-btn:hover {
+            background: rgba(136,204,255,0.3);
+            box-shadow: 0 0 15px rgba(136,204,255,0.4);
+            transform: translateY(-2px);
+        }
+        .mol-btn.active {
+            background: rgba(136,204,255,0.4);
+            border-color: #88ccff;
+            box-shadow: 0 0 20px rgba(136,204,255,0.6);
+        }
+        .polar-badge {
+            position: absolute; top: -5px; right: -5px;
+            width: 10px; height: 10px; border-radius: 50%; background: #ff6666;
+        }
+        .nonpolar-badge {
+            position: absolute; top: -5px; right: -5px;
+            width: 10px; height: 10px; border-radius: 50%; background: #66aaff;
+        }
+        .separator { width: 1px; height: 30px; background: rgba(136,204,255,0.3); margin: 0 4px; }
+        .main-area { display: flex; flex: 1; overflow: hidden; }
+        #canvas-container { flex: 1; position: relative; }
+        canvas { width: 100%; height: 100%; }
+        .side-panel {
+            width: 220px; background: rgba(0,0,0,0.4);
+            border-left: 1px solid rgba(136,204,255,0.2);
+            padding: 15px; display: flex; flex-direction: column;
+            gap: 12px; overflow-y: auto;
+        }
+        .info-card {
+            background: rgba(136,204,255,0.08);
+            border: 1px solid rgba(136,204,255,0.2);
+            border-radius: 10px; padding: 12px;
+        }
+        .info-card h3 {
+            font-size: 13px; color: #88ccff; margin-bottom: 8px;
+            border-bottom: 1px solid rgba(136,204,255,0.2); padding-bottom: 5px;
+        }
+        .info-card p { font-size: 12px; color: #ccc; line-height: 1.6; }
+        .value { color: #ffcc66; font-weight: bold; }
+        .charged-btn {
+            width: 100%; padding: 12px;
+            border: 2px solid #ff6666; border-radius: 10px;
+            background: rgba(255,100,100,0.15); color: #ff9999;
+            cursor: pointer; font-size: 14px; font-weight: bold;
+            transition: all 0.3s; text-align: center;
+        }
+        .charged-btn:hover { background: rgba(255,100,100,0.3); box-shadow: 0 0 20px rgba(255,100,100,0.4); }
+        .charged-btn.active { background: rgba(255,100,100,0.4); box-shadow: 0 0 25px rgba(255,100,100,0.6); }
+        .remove-btn {
+            width: 100%; padding: 8px; border: 1px solid #888; border-radius: 8px;
+            background: rgba(100,100,100,0.2); color: #aaa;
+            cursor: pointer; font-size: 12px; transition: all 0.3s;
+        }
+        .remove-btn:hover { background: rgba(100,100,100,0.4); }
+        .legend { display: flex; flex-direction: column; gap: 5px; }
+        .legend-item { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #aaa; }
+        .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+        .dipole-legend { width: 20px; height: 3px; background: linear-gradient(to right,#ffff00,#ff6600); }
+        .hint-text { font-size: 11px; color: #888; text-align: center; padding: 5px; }
+        .polar-indicator {
+            display: inline-block; padding: 3px 10px; border-radius: 12px;
+            font-size: 12px; font-weight: bold; margin-top: 5px;
+        }
+        .polar    { background: rgba(255,100,100,0.2); border: 1px solid #ff6666; color: #ff9999; }
+        .nonpolar { background: rgba(100,150,255,0.2); border: 1px solid #6699ff; color: #99bbff; }
+    </style>
+</head>
+<body>
+
+<div class="title">🔬 분자 구조 3D 시뮬레이터</div>
+
+<div class="molecule-selector">
+    <span class="category-label">선형:</span>
+    <button class="mol-btn" onclick="selectMolecule('CO2')" id="btn-CO2">CO₂<span class="nonpolar-badge"></span></button>
+    <button class="mol-btn" onclick="selectMolecule('HCl')" id="btn-HCl">HCl<span class="polar-badge"></span></button>
+    <div class="separator"></div>
+    <span class="category-label">굽은형:</span>
+    <button class="mol-btn" onclick="selectMolecule('H2O')" id="btn-H2O">H₂O<span class="polar-badge"></span></button>
+    <button class="mol-btn" onclick="selectMolecule('SO2')" id="btn-SO2">SO₂<span class="polar-badge"></span></button>
+    <div class="separator"></div>
+    <span class="category-label">삼각평면:</span>
+    <button class="mol-btn" onclick="selectMolecule('BF3')" id="btn-BF3">BF₃<span class="nonpolar-badge"></span></button>
+    <div class="separator"></div>
+    <span class="category-label">삼각뿔:</span>
+    <button class="mol-btn" onclick="selectMolecule('NH3')" id="btn-NH3">NH₃<span class="polar-badge"></span></button>
+    <div class="separator"></div>
+    <span class="category-label">정사면체:</span>
+    <button class="mol-btn" onclick="selectMolecule('CH4')" id="btn-CH4">CH₄<span class="nonpolar-badge"></span></button>
+    <button class="mol-btn" onclick="selectMolecule('CCl4')" id="btn-CCl4">CCl₄<span class="nonpolar-badge"></span></button>
+</div>
+
+<div class="main-area">
+    <div id="canvas-container">
+        <canvas id="molCanvas"></canvas>
+    </div>
+    <div class="side-panel">
+        <div class="info-card">
+            <h3>📊 분자 정보</h3>
+            <p id="mol-name" style="font-size:16px;color:white;font-weight:bold;margin-bottom:5px;">CO₂</p>
+            <p>형태: <span class="value" id="mol-shape">선형</span></p>
+            <p>결합각: <span class="value" id="mol-angle">180°</span></p>
+            <p>쌍극자 모멘트: <span class="value" id="mol-dipole">0 D</span></p>
+            <p>비공유 전자쌍: <span class="value" id="mol-lone">없음</span></p>
+            <br>
+            <div id="polar-indicator" class="polar-indicator nonpolar">🔵 무극성 분자</div>
+        </div>
+        <div class="info-card">
+            <h3>🎨 원소 범례</h3>
+            <div class="legend">
+                <div class="legend-item"><div class="legend-dot" style="background:#ff4444"></div><span>산소 (O)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#ffffff"></div><span>수소 (H)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#555555;border:1px solid #999"></div><span>탄소 (C)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#3399ff"></div><span>질소 (N)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#33cc33"></div><span>염소 (Cl)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#ff9900"></div><span>불소 (F)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#ffcc00"></div><span>황 (S)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#aaaaaa"></div><span>붕소 (B)</span></div>
+                <div class="legend-item" style="margin-top:5px">
+                    <div class="dipole-legend"></div><span>쌍극자 모멘트 (→δ-)</span>
+                </div>
+            </div>
+        </div>
+        <div class="info-card">
+            <h3>🔋 대전체 실험</h3>
+            <p style="font-size:11px;color:#aaa;margin-bottom:8px;">
+                대전체(+)를 드래그하면 극성 분자의 δ- 쪽이 대전체를 향해 회전합니다!
+            </p>
+            <button class="charged-btn" id="chargedBtn" onclick="toggleChargedBody()">⚡ 대전체 생성</button>
+            <br><br>
+            <button class="remove-btn" onclick="removeChargedBody()">🗑️ 대전체 제거</button>
+        </div>
+        <div class="info-card">
+            <h3>💡 조작 방법</h3>
+            <p class="hint-text">🖱️ 드래그: 분자 회전</p>
+            <p class="hint-text">🔴 빨간 원: 대전체 드래그</p>
+            <p class="hint-text">→ 화살표 끝(δ-): 대전체 향함</p>
+        </div>
+        <div class="info-card">
+            <h3>📝 설명</h3>
+            <p id="mol-explanation" style="font-size:11px;line-height:1.7;color:#ccc;">
+                이산화탄소(CO₂)는 선형 구조로, 두 C=O 결합의 쌍극자 모멘트가 서로 반대 방향으로 상쇄되어 무극성 분자입니다.
+            </p>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('molCanvas');
+const ctx    = canvas.getContext('2d');
+
+// ════════════════════════════════════════════════════════
+//  분자 데이터
+//
+//  netDipole3D : 합력 쌍극자의 3D 단위벡터
+//                방향 = δ- 가 있는 쪽 (화살표 끝)
+//                대전체(+)는 이 방향을 끌어당긴다
+// ════════════════════════════════════════════════════════
+const molecules = {
+    CO2: {
+        name:'CO₂ (이산화탄소)', shape:'선형 (Linear)', angle:'180°',
+        dipole:'0 D', lone:'없음', polar:false,
+        explanation:'CO₂는 선형 구조로, C=O 결합은 극성이지만 두 결합의 쌍극자 모멘트가 정반대 방향으로 완전히 상쇄되어 무극성 분자입니다.',
+        atoms:[
+            {symbol:'C',color:'#666666',radius:22,x:0,   y:0,z:0},
+            {symbol:'O',color:'#ff4444',radius:20,x:-1.5,y:0,z:0},
+            {symbol:'O',color:'#ff4444',radius:20,x: 1.5,y:0,z:0}
+        ],
+        bonds:[{from:0,to:1,order:2},{from:0,to:2,order:2}],
+        // 쌍극자: 중심원자 → 전기음성도 큰 원자 (δ- 방향)
+        dipoles:[{from:0,to:1},{from:0,to:2}],
+        netDipole3D: null   // 무극성: 상쇄
+    },
+    HCl: {
+        name:'HCl (염화수소)', shape:'선형 (Linear)', angle:'180°',
+        dipole:'1.08 D', lone:'3쌍 (Cl)', polar:true,
+        explanation:'HCl은 Cl이 δ-이고 H가 δ+입니다. 대전체(+)가 가까이 오면 δ- 인 Cl 쪽이 대전체를 향해 회전합니다.',
+        atoms:[
+            {symbol:'H', color:'#ffffff',radius:14,x:-1.0,y:0,z:0},
+            {symbol:'Cl',color:'#33cc33',radius:26,x: 1.0,y:0,z:0}
+        ],
+        bonds:[{from:0,to:1,order:1}],
+        // H(δ+) → Cl(δ-) 방향
+        dipoles:[{from:0,to:1}],
+        // netDipole3D: +x 방향 = Cl 쪽(δ-)이 오른쪽
+        netDipole3D:{x:1,y:0,z:0}
+    },
+    H2O: {
+        name:'H₂O (물)', shape:'굽은형 (Bent)', angle:'104.5°',
+        dipole:'1.85 D', lone:'2쌍 (O)', polar:true,
+        explanation:'H₂O는 O가 δ-이고 H가 δ+입니다. 대전체(+)가 가까이 오면 δ- 인 O 쪽(분자 위)이 대전체를 향해 회전합니다.',
+        atoms:[
+            {symbol:'O',color:'#ff4444',radius:22,x: 0,  y: 0,  z:0},
+            {symbol:'H',color:'#ffffff',radius:14,x:-1.0,y: 0.8,z:0},
+            {symbol:'H',color:'#ffffff',radius:14,x: 1.0,y: 0.8,z:0}
+        ],
+        bonds:[{from:0,to:1,order:1},{from:0,to:2,order:1}],
+        // O(중심,δ-) ← H(δ+): 화살표는 H→O 방향이므로 from=H, to=O
+        // 하지만 dipoles는 "중심→결합상대(δ-)" 로 통일하면 혼란스러우므로
+        // 여기서는 물리적으로 올바르게 H→O 방향(δ+ → δ-)으로 정의
+        dipoles:[{from:1,to:0},{from:2,to:0}],
+        // 합력: O 방향(위, -y) = δ- 쪽
+        netDipole3D:{x:0,y:-1,z:0},
+        lonePairs:[{x:-0.4,y:-0.7,z:0},{x:0.4,y:-0.7,z:0}]
+    },
+    SO2: {
+        name:'SO₂ (이산화황)', shape:'굽은형 (Bent)', angle:'119°',
+        dipole:'1.63 D', lone:'1쌍 (S)', polar:true,
+        explanation:'SO₂는 O가 δ-이고 S가 상대적으로 δ+입니다. 합력 쌍극자의 δ- 방향(O 쪽)이 대전체를 향해 회전합니다.',
+        atoms:[
+            {symbol:'S',color:'#ffcc00',radius:24,x: 0,  y: 0,  z:0},
+            {symbol:'O',color:'#ff4444',radius:20,x:-1.2,y: 0.7,z:0},
+            {symbol:'O',color:'#ff4444',radius:20,x: 1.2,y: 0.7,z:0}
+        ],
+        bonds:[{from:0,to:1,order:2},{from:0,to:2,order:2}],
+        // S(δ+) → O(δ-) 방향
+        dipoles:[{from:0,to:1},{from:0,to:2}],
+        // 합력: O들의 평균 방향 = +y (위쪽이 δ-)
+        netDipole3D:{x:0,y:1,z:0},
+        lonePairs:[{x:0,y:-1.0,z:0}]
+    },
+    BF3: {
+        name:'BF₃ (삼불화붕소)', shape:'삼각평면 (Trigonal Planar)', angle:'120°',
+        dipole:'0 D', lone:'없음', polar:false,
+        explanation:'BF₃는 삼각평면 구조로 세 B-F 결합의 쌍극자 모멘트가 120° 간격으로 배치되어 완전히 상쇄됩니다.',
+        atoms:[
+            {symbol:'B',color:'#aaaaaa',radius:20,x: 0,   y: 0,  z:0},
+            {symbol:'F',color:'#ff9900',radius:18,x: 0,   y:-1.4,z:0},
+            {symbol:'F',color:'#ff9900',radius:18,x: 1.21,y: 0.7,z:0},
+            {symbol:'F',color:'#ff9900',radius:18,x:-1.21,y: 0.7,z:0}
+        ],
+        bonds:[{from:0,to:1,order:1},{from:0,to:2,order:1},{from:0,to:3,order:1}],
+        dipoles:[{from:0,to:1},{from:0,to:2},{from:0,to:3}],
+        netDipole3D: null
+    },
+    NH3: {
+        name:'NH₃ (암모니아)', shape:'삼각뿔 (Trigonal Pyramidal)', angle:'107°',
+        dipole:'1.47 D', lone:'1쌍 (N)', polar:true,
+        explanation:'NH₃는 N이 δ-이고 H가 δ+입니다. N 쪽(비공유전자쌍 방향)이 δ-로, 대전체(+)가 가까이 오면 N 쪽이 대전체를 향해 회전합니다.',
+        atoms:[
+            {symbol:'N',color:'#3399ff',radius:22,x: 0,  y: 0,  z: 0.4},
+            {symbol:'H',color:'#ffffff',radius:14,x:-1.0,y: 0.6,z:-0.3},
+            {symbol:'H',color:'#ffffff',radius:14,x: 1.0,y: 0.6,z:-0.3},
+            {symbol:'H',color:'#ffffff',radius:14,x: 0,  y:-1.2,z:-0.3}
+        ],
+        bonds:[{from:0,to:1,order:1},{from:0,to:2,order:1},{from:0,to:3,order:1}],
+        // H(δ+) → N(δ-) 방향
+        dipoles:[{from:1,to:0},{from:2,to:0},{from:3,to:0}],
+        // 합력: N의 비공유전자쌍 방향 = +z 축 (위쪽이 δ-)
+        netDipole3D:{x:0,y:0,z:1},
+        lonePairs:[{x:0,y:0,z:1.3}]
+    },
+    CH4: {
+        name:'CH₄ (메테인)', shape:'정사면체 (Tetrahedral)', angle:'109.5°',
+        dipole:'0 D', lone:'없음', polar:false,
+        explanation:'CH₄는 정사면체 구조로 네 C-H 결합이 109.5° 간격으로 대칭 배치되어 쌍극자 모멘트가 완전히 상쇄됩니다.',
+        atoms:[
+            {symbol:'C',color:'#666666',radius:22,x: 0,  y: 0,  z: 0  },
+            {symbol:'H',color:'#ffffff',radius:14,x: 1.0,y: 1.0,z:-0.7},
+            {symbol:'H',color:'#ffffff',radius:14,x:-1.0,y: 1.0,z: 0.7},
+            {symbol:'H',color:'#ffffff',radius:14,x: 1.0,y:-1.0,z: 0.7},
+            {symbol:'H',color:'#ffffff',radius:14,x:-1.0,y:-1.0,z:-0.7}
+        ],
+        bonds:[{from:0,to:1,order:1},{from:0,to:2,order:1},{from:0,to:3,order:1},{from:0,to:4,order:1}],
+        dipoles:[{from:0,to:1},{from:0,to:2},{from:0,to:3},{from:0,to:4}],
+        netDipole3D: null
+    },
+    CCl4: {
+        name:'CCl₄ (사염화탄소)', shape:'정사면체 (Tetrahedral)', angle:'109.5°',
+        dipole:'0 D', lone:'없음', polar:false,
+        explanation:'CCl₄는 정사면체 구조로 네 C-Cl 결합의 쌍극자 모멘트가 대칭으로 상쇄됩니다.',
+        atoms:[
+            {symbol:'C', color:'#666666',radius:22,x: 0,  y: 0,  z: 0  },
+            {symbol:'Cl',color:'#33cc33',radius:26,x: 1.1,y: 1.1,z:-0.8},
+            {symbol:'Cl',color:'#33cc33',radius:26,x:-1.1,y: 1.1,z: 0.8},
+            {symbol:'Cl',color:'#33cc33',radius:26,x: 1.1,y:-1.1,z: 0.8},
+            {symbol:'Cl',color:'#33cc33',radius:26,x:-1.1,y:-1.1,z:-0.8}
+        ],
+        bonds:[{from:0,to:1,order:1},{from:0,to:2,order:1},{from:0,to:3,order:1},{from:0,to:4,order:1}],
+        dipoles:[{from:0,to:1},{from:0,to:2},{from:0,to:3},{from:0,to:4}],
+        netDipole3D: null
+    }
+};
+
+// ════════════════════════════════════════════════════════
+//  상태 변수
+// ════════════════════════════════════════════════════════
+let currentMolecule   = 'CO2';
+let rotX = 0.3, rotY  = 0.3;
+let isDragging        = false;
+let lastMouse         = {x:0, y:0};
+let autoRotate        = true;
+let animTick          = 0;
+
+let chargedBody       = null;
+let isChargedActive   = false;
+let isDraggingCharged = false;
+let chargedOffset     = {x:0, y:0};
+
+// ════════════════════════════════════════════════════════
+//  캔버스 리사이즈
+// ════════════════════════════════════════════════════════
+function resizeCanvas() {
+    const c = document.getElementById('canvas-container');
+    canvas.width  = c.clientWidth;
+    canvas.height = c.clientHeight;
+}
+
+// ════════════════════════════════════════════════════════
+//  3D 회전 & 투영
+// ════════════════════════════════════════════════════════
+function rotatePoint(x, y, z) {
+    // X축 회전
+    const y1 =  y * Math.cos(rotX) - z * Math.sin(rotX);
+    const z1 =  y * Math.sin(rotX) + z * Math.cos(rotX);
+    // Y축 회전
+    const x2 =  x * Math.cos(rotY) + z1 * Math.sin(rotY);
+    const z2 = -x * Math.sin(rotY) + z1 * Math.cos(rotY);
+    return { x: x2, y: y1, z: z2 };
+}
+
+function projectPoint(rx, ry, rz, scale, cx, cy) {
+    const fov   = 400;
+    const persp = fov / (fov + rz * 30);
+    return { x: cx + rx * scale * persp, y: cy + ry * scale * persp, z: rz, scale: persp };
+}
+
+// ════════════════════════════════════════════════════════
+//  핵심: 대전체 방향으로 분자 회전
+//
+//  목표: netDipole3D 벡터(δ- 방향)의 투영 끝점이
+//        화면상 대전체 위치를 향하도록 rotX, rotY 를 조정
+//
+//  방법: 대전체 방향 각도를 역산하여 목표 rotX/rotY 계산
+// ════════════════════════════════════════════════════════
+function updateMoleculeOrientation() {
+    const mol = molecules[currentMolecule];
+    if (!mol.polar || !mol.netDipole3D || !chargedBody || !isChargedActive) return;
+
+    const cx = canvas.width  / 2;
+    const cy = canvas.height / 2;
+
+    // 대전체가 중심에서 어느 방향에 있는지 (화면 2D 방향)
+    const screenDX = chargedBody.x - cx;   // 오른쪽 +
+    const screenDY = chargedBody.y - cy;   // 아래쪽 +
+    const screenLen = Math.sqrt(screenDX * screenDX + screenDY * screenDY);
+    if (screenLen < 5) return;
+
+    // 대전체 방향 단위벡터 (화면 2D)
+    const tUX = screenDX / screenLen;  // 목표 방향 x
+    const tUY = screenDY / screenLen;  // 목표 방향 y
+
+    // netDipole3D(δ- 방향)을 회전시켰을 때의 2D 투영이
+    // 대전체 방향(tUX, tUY)과 일치하도록 rotY, rotX 를 수렴시킴
+    //
+    // rotY : 좌우 회전 → screenDX 에 대응
+    //   netDipole 의 x 성분이 tUX 와 같아지려면
+    //   rotY ≈ atan2(screenDX, screenDY의 영향) 로 근사
+    //
+    // rotX : 상하 회전 → screenDY 에 대응
+
+    // 목표 회전각 계산
+    // - tUX > 0 이면 δ- 가 오른쪽을 향해야 함 → rotY 를 양수로
+    // - tUY > 0 이면 δ- 가 아래쪽을 향해야 함 → rotX 를 음수로 (y축 아래 = rotX 감소)
+    const targetRotY =  Math.atan2(tUX, 0.6) * 0.9;
+    const targetRotX = -Math.atan2(tUY, 0.6) * 0.9;
+
+    // netDipole3D 의 원래 방향에 따라 목표 보정
+    // (분자마다 δ- 축이 다르므로 회전 기준축 정규화)
+    const nd  = mol.netDipole3D;
+    const ndL = Math.sqrt(nd.x*nd.x + nd.y*nd.y + nd.z*nd.z);
+    // 주축 판별: 어떤 축이 가장 지배적인지
+    const absX = Math.abs(nd.x / ndL);
+    const absY = Math.abs(nd.y / ndL);
+    const absZ = Math.abs(nd.z / ndL);
+
+    let finalRotX, finalRotY;
+
+    if (absZ > absX && absZ > absY) {
+        // NH3처럼 z축이 주축: rotX 로 상하, rotY 로 좌우 대응
+        finalRotX = targetRotX;
+        finalRotY = targetRotY;
+        // z 가 양수이면 +z 가 앞쪽이므로 rotX 보정
+        if (nd.z > 0) {
+            finalRotX = -Math.atan2(tUY, 0.6) * 0.9 + Math.PI * 0.0;
+        }
+    } else if (absY > absX && absY > absZ) {
+        // H2O, SO2처럼 y축이 주축
+        // +y 방향이 δ- 라면: rotX 를 조절해 y 방향을 대전체 쪽으로
+        finalRotX = -Math.atan2(tUY, 0.6) * 0.9;
+        finalRotY =  Math.atan2(tUX, 0.6) * 0.9;
+        if (nd.y < 0) finalRotX = -finalRotX;
+    } else {
+        // HCl처럼 x축이 주축
+        finalRotX = targetRotX;
+        finalRotY = targetRotY;
+        if (nd.x < 0) finalRotY = -finalRotY;
+    }
+
+    // 부드러운 보간 (lerp)
+    const spd = 0.06;
+    rotX += (finalRotX - rotX) * spd;
+    rotY += (finalRotY - rotY) * spd;
+}
+
+// ════════════════════════════════════════════════════════
+//  화살표 그리기
+// ════════════════════════════════════════════════════════
+function drawArrow(x1, y1, x2, y2, color, lw) {
+    const dx = x2-x1, dy = y2-y1;
+    const len = Math.sqrt(dx*dx+dy*dy);
+    if (len < 5) return;
+    const nx = dx/len, ny = dy/len, hs = 13;
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2 - nx*hs, y2 - ny*hs);
+    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - nx*hs - ny*hs*0.5, y2 - ny*hs + nx*hs*0.5);
+    ctx.lineTo(x2 - nx*hs + ny*hs*0.5, y2 - ny*hs - nx*hs*0.5);
+    ctx.closePath();
+    ctx.fillStyle = color; ctx.fill();
+}
+
+// ════════════════════════════════════════════════════════
+//  결합 그리기
+// ════════════════════════════════════════════════════════
+function drawBond(p1, p2, order, alpha) {
+    const dx=p2.x-p1.x, dy=p2.y-p1.y;
+    const len=Math.sqrt(dx*dx+dy*dy);
+    const nx=-dy/len, ny=dx/len;
+    ctx.globalAlpha=alpha; ctx.lineCap='round';
+    if (order===1) {
+        ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y);
+        ctx.strokeStyle='#aaaaaa'; ctx.lineWidth=6; ctx.stroke();
+    } else {
+        const off=4;
+        for (const s of [-1,1]) {
+            ctx.beginPath();
+            ctx.moveTo(p1.x+nx*off*s,p1.y+ny*off*s);
+            ctx.lineTo(p2.x+nx*off*s,p2.y+ny*off*s);
+            ctx.strokeStyle='#aaaaaa'; ctx.lineWidth=4; ctx.stroke();
+        }
+    }
+    ctx.globalAlpha=1;
+}
+
+// ════════════════════════════════════════════════════════
+//  색상 유틸
+// ════════════════════════════════════════════════════════
+function lightenColor(h,a){const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);return `rgb(${Math.min(255,r+a)},${Math.min(255,g+a)},${Math.min(255,b+a)})`;}
+function darkenColor(h,a) {const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);return `rgb(${Math.max(0,r-a)},${Math.max(0,g-a)},${Math.max(0,b-a)})`;}
+
+// ════════════════════════════════════════════════════════
+//  배경
+// ════════════════════════════════════════════════════════
+function drawBackground() {
+    ctx.strokeStyle='rgba(136,204,255,0.05)'; ctx.lineWidth=1;
+    for (let x=0;x<canvas.width; x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
+    for (let y=0;y<canvas.height;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
+    const cx=canvas.width/2,cy=canvas.height/2;
+    for (const r of [80,140]){
+        ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);
+        ctx.strokeStyle='rgba(136,204,255,0.08)';ctx.stroke();
+    }
+}
+
+// ════════════════════════════════════════════════════════
+//  분자 렌더링
+// ════════════════════════════════════════════════════════
+function drawMolecule() {
+    const mol   = molecules[currentMolecule];
+    const cx    = canvas.width  / 2;
+    const cy    = canvas.height / 2;
+    const scale = Math.min(canvas.width, canvas.height) * 0.12;
+
+    // 1) 원자 투영
+    const projected = mol.atoms.map(atom => {
+        const r = rotatePoint(atom.x, atom.y, atom.z);
+        const p = projectPoint(r.x, r.y, r.z, scale, cx, cy);
+        return {...atom, ...p};
+    });
+
+    // 2) 결합
+    const bSorted = mol.bonds
+        .map(b=>({...b,avgZ:(projected[b.from].z+projected[b.to].z)/2}))
+        .sort((a,b)=>a.avgZ-b.avgZ);
+    for (const b of bSorted) {
+        drawBond(projected[b.from],projected[b.to],b.order,Math.max(0.3,Math.min(1.0,0.7+b.avgZ*0.1)));
+    }
+
+    // 3) 비공유 전자쌍
+    if (mol.lonePairs) {
+        for (const lp of mol.lonePairs) {
+            const r = rotatePoint(lp.x,lp.y,lp.z||0);
+            const p = projectPoint(r.x,r.y,r.z,scale,cx,cy);
+            for (const ox of [-5,5]) {
+                ctx.beginPath(); ctx.arc(p.x+ox,p.y,4,0,Math.PI*2);
+                ctx.fillStyle='rgba(150,200,255,0.8)'; ctx.fill();
+            }
+        }
+    }
+
+    // 4) 개별 쌍극자 화살표 (투영된 원자 위치 기반 → 분자와 함께 회전)
+    for (const dp of mol.dipoles) {
+        const p1 = projected[dp.from];
+        const p2 = projected[dp.to];
+        const dx = p2.x-p1.x, dy = p2.y-p1.y;
+        const len = Math.sqrt(dx*dx+dy*dy);
+        if (len < 2) continue;
+        const ex = 1.3;
+        const ax = p1.x + dx*ex, ay = p1.y + dy*ex;
+
+        ctx.setLineDash([5,3]);
+        ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(ax,ay);
+        ctx.strokeStyle='rgba(255,200,0,0.3)'; ctx.lineWidth=1.5; ctx.stroke();
+        ctx.setLineDash([]);
+
+        drawArrow(p1.x,p1.y,ax,ay,'rgba(255,160,0,0.85)',2.5);
+    }
+
+    // 5) 합력 쌍극자 화살표 (극성 분자)
+    //    netDipole3D 를 동일하게 회전·투영 → 분자와 함께 방향이 변함
+    if (mol.polar && mol.netDipole3D) {
+        const nd = mol.netDipole3D;
+        const r  = rotatePoint(nd.x, nd.y, nd.z);
+        const pnd = projectPoint(r.x, r.y, r.z, scale, cx, cy);
+
+        const netLen = 90;
+        const adx = pnd.x - cx, ady = pnd.y - cy;
+        const alen = Math.sqrt(adx*adx + ady*ady);
+        let endX = cx + (alen>0.01 ? (adx/alen)*netLen : 0);
+        let endY = cy + (alen>0.01 ? (ady/alen)*netLen : -netLen);
+
+        ctx.save();
+        ctx.shadowColor='#ff6600'; ctx.shadowBlur=20;
+        drawArrow(cx,cy,endX,endY,'#ff6600',4.5);
+        ctx.restore();
+
+        // δ- 라벨을 화살표 끝에 표시
+        ctx.fillStyle='#ffaa44'; ctx.font='bold 13px Arial';
+        ctx.textAlign='center';
+        ctx.fillText('δ⁻',endX,endY-14);
+        ctx.fillStyle='rgba(255,170,68,0.7)'; ctx.font='11px Arial';
+        ctx.fillText('(μ합력)',endX,endY-2);
+        ctx.textAlign='left';
+    }
+
+    // 6) 원자 구체 (z 정렬)
+    const sAtoms = [...projected].sort((a,b)=>a.z-b.z);
+    for (const atom of sAtoms) {
+        const r = atom.radius * atom.scale;
+        ctx.beginPath(); ctx.arc(atom.x+3,atom.y+3,r,0,Math.PI*2);
+        ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.fill();
+
+        const grad = ctx.createRadialGradient(atom.x-r*0.3,atom.y-r*0.3,r*0.1,atom.x,atom.y,r);
+        grad.addColorStop(0,lightenColor(atom.color,80));
+        grad.addColorStop(0.5,atom.color);
+        grad.addColorStop(1,darkenColor(atom.color,60));
+        ctx.beginPath(); ctx.arc(atom.x,atom.y,r,0,Math.PI*2);
+        ctx.fillStyle=grad; ctx.fill();
+        ctx.strokeStyle='rgba(255,255,255,0.2)'; ctx.lineWidth=1; ctx.stroke();
+
+        ctx.fillStyle='white';
+        ctx.font=`bold ${Math.max(10,r*0.7)}px Arial`;
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.shadowColor='black'; ctx.shadowBlur=3;
+        ctx.fillText(atom.symbol,atom.x,atom.y);
+        ctx.shadowBlur=0;
+    }
+    ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+}
+
+// ════════════════════════════════════════════════════════
+//  대전체 그리기
+// ════════════════════════════════════════════════════════
+function drawChargedBody() {
+    if (!chargedBody || !isChargedActive) return;
+    const {x,y}=chargedBody; const r=28;
+    animTick++;
+
+    const glow=ctx.createRadialGradient(x,y,r,x,y,r*3);
+    glow.addColorStop(0,'rgba(255,80,80,0.4)');
+    glow.addColorStop(1,'rgba(255,80,80,0)');
+    ctx.beginPath(); ctx.arc(x,y,r*3,0,Math.PI*2);
+    ctx.fillStyle=glow; ctx.fill();
+
+    for (let i=0;i<8;i++) {
+        const ang=(i/8)*Math.PI*2+animTick*0.02;
+        const ll=20+Math.sin(animTick*0.05+i)*5;
+        ctx.beginPath();
+        ctx.moveTo(x+Math.cos(ang)*r,y+Math.sin(ang)*r);
+        ctx.lineTo(x+Math.cos(ang)*(r+ll),y+Math.sin(ang)*(r+ll));
+        ctx.strokeStyle='rgba(255,150,100,0.6)'; ctx.lineWidth=1.5; ctx.stroke();
+    }
+
+    const grad=ctx.createRadialGradient(x-r*0.3,y-r*0.3,r*0.1,x,y,r);
+    grad.addColorStop(0,'#ff9999'); grad.addColorStop(0.5,'#ff4444'); grad.addColorStop(1,'#aa0000');
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fillStyle=grad; ctx.fill();
+    ctx.strokeStyle='rgba(255,200,200,0.6)'; ctx.lineWidth=2; ctx.stroke();
+
+    ctx.fillStyle='white'; ctx.font='bold 22px Arial';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('+',x,y);
+    ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+
+    ctx.fillStyle='rgba(255,150,150,0.9)'; ctx.font='11px Arial';
+    ctx.textAlign='center';
+    ctx.fillText('대전체(+)',x,y+r+15);
+    ctx.textAlign='left';
+}
+
+// ════════════════════════════════════════════════════════
+//  인력 시각화
+// ════════════════════════════════════════════════════════
+function drawReaction() {
+    const mol=molecules[currentMolecule];
+    if (!mol.polar||!chargedBody||!isChargedActive) return;
+    const cx=canvas.width/2,cy=canvas.height/2;
+    const dx=chargedBody.x-cx,dy=chargedBody.y-cy;
+    const dist=Math.sqrt(dx*dx+dy*dy);
+    if (dist<300) {
+        const s=Math.max(0,(300-dist)/300);
+        ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(chargedBody.x,chargedBody.y);
+        ctx.strokeStyle=`rgba(255,200,100,${s*0.25})`;
+        ctx.lineWidth=s*4; ctx.setLineDash([8,4]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle=`rgba(255,220,120,${s})`;
+        ctx.font=`bold ${10+s*5}px Arial`; ctx.textAlign='center';
+        ctx.fillText('⚡ 인력',(cx+chargedBody.x)/2,(cy+chargedBody.y)/2-10);
+        ctx.textAlign='left';
+    }
+}
+
+// ════════════════════════════════════════════════════════
+//  메인 렌더 루프
+// ════════════════════════════════════════════════════════
+function render() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawBackground();
+
+    if (autoRotate && !isDragging && !isChargedActive) rotY += 0.008;
+
+    // 대전체 활성시: δ- 방향이 대전체를 향하도록 회전
+    updateMoleculeOrientation();
+
+    drawMolecule();
+    drawReaction();
+    drawChargedBody();
+
+    ctx.fillStyle='rgba(136,204,255,0.45)'; ctx.font='12px Arial';
+    ctx.fillText('🖱️ 드래그하여 회전', 10, canvas.height-10);
+
+    requestAnimationFrame(render);
+}
+
+// ════════════════════════════════════════════════════════
+//  분자 선택
+// ════════════════════════════════════════════════════════
+function selectMolecule(name) {
+    currentMolecule=name; rotX=0.3; rotY=0.3; autoRotate=true;
+    document.querySelectorAll('.mol-btn').forEach(b=>b.classList.remove('active'));
+    document.getElementById('btn-'+name).classList.add('active');
+    const mol=molecules[name];
+    document.getElementById('mol-name').innerHTML=mol.name;
+    document.getElementById('mol-shape').textContent=mol.shape;
+    document.getElementById('mol-angle').textContent=mol.angle;
+    document.getElementById('mol-dipole').textContent=mol.dipole;
+    document.getElementById('mol-lone').textContent=mol.lone;
+    document.getElementById('mol-explanation').textContent=mol.explanation;
+    const ind=document.getElementById('polar-indicator');
+    if (mol.polar){ind.className='polar-indicator polar';ind.textContent='🔴 극성 분자';}
+    else          {ind.className='polar-indicator nonpolar';ind.textContent='🔵 무극성 분자';}
+}
+
+// ════════════════════════════════════════════════════════
+//  대전체
+// ════════════════════════════════════════════════════════
+function toggleChargedBody() {
+    isChargedActive=!isChargedActive;
+    const btn=document.getElementById('chargedBtn');
+    if (isChargedActive){
+        chargedBody={x:canvas.width*0.75,y:canvas.height/2};
+        btn.classList.add('active'); btn.textContent='⚡ 대전체 활성화됨'; autoRotate=false;
+    } else {
+        chargedBody=null; btn.classList.remove('active'); btn.textContent='⚡ 대전체 생성';
+    }
+}
+function removeChargedBody() {
+    chargedBody=null; isChargedActive=false;
+    const btn=document.getElementById('chargedBtn');
+    btn.classList.remove('active'); btn.textContent='⚡ 대전체 생성';
+}
+
+// ════════════════════════════════════════════════════════
+//  입력 이벤트
+// ════════════════════════════════════════════════════════
+function getPos(e){
+    const rect=canvas.getBoundingClientRect();
+    const sx=canvas.width/rect.width,sy=canvas.height/rect.height;
+    return{x:(e.clientX-rect.left)*sx,y:(e.clientY-rect.top)*sy};
+}
+function getTouchPos(e){
+    const rect=canvas.getBoundingClientRect();
+    const sx=canvas.width/rect.width,sy=canvas.height/rect.height;
+    const t=e.touches[0];
+    return{x:(t.clientX-rect.left)*sx,y:(t.clientY-rect.top)*sy};
+}
+
+canvas.addEventListener('mousedown',e=>{
+    const {x,y}=getPos(e);
+    if(chargedBody&&isChargedActive){
+        const dx=x-chargedBody.x,dy=y-chargedBody.y;
+        if(Math.sqrt(dx*dx+dy*dy)<35){isDraggingCharged=true;chargedOffset={x:dx,y:dy};return;}
+    }
+    isDragging=true; autoRotate=false; lastMouse={x,y};
+});
+canvas.addEventListener('mousemove',e=>{
+    const {x,y}=getPos(e);
+    if(isDraggingCharged&&chargedBody){chargedBody.x=x-chargedOffset.x;chargedBody.y=y-chargedOffset.y;return;}
+    if(isDragging){rotX+=(y-lastMouse.y)*0.01;rotY+=(x-lastMouse.x)*0.01;lastMouse={x,y};}
+    if(chargedBody&&isChargedActive){const dx=x-chargedBody.x,dy=y-chargedBody.y;canvas.style.cursor=Math.sqrt(dx*dx+dy*dy)<35?'grab':'default';}
+});
+canvas.addEventListener('mouseup',   ()=>{isDragging=false;isDraggingCharged=false;canvas.style.cursor='default';});
+canvas.addEventListener('mouseleave',()=>{isDragging=false;isDraggingCharged=false;});
+
+canvas.addEventListener('touchstart',e=>{
+    e.preventDefault();
+    const{x,y}=getTouchPos(e);
+    if(chargedBody&&isChargedActive){const dx=x-chargedBody.x,dy=y-chargedBody.y;if(Math.sqrt(dx*dx+dy*dy)<45){isDraggingCharged=true;chargedOffset={x:dx,y:dy};return;}}
+    isDragging=true;autoRotate=false;lastMouse={x,y};
+},{passive:false});
+canvas.addEventListener('touchmove',e=>{
+    e.preventDefault();
+    const{x,y}=getTouchPos(e);
+    if(isDraggingCharged&&chargedBody){chargedBody.x=x-chargedOffset.x;chargedBody.y=y-chargedOffset.y;return;}
+    if(isDragging){rotX+=(y-lastMouse.y)*0.01;rotY+=(x-lastMouse.x)*0.01;lastMouse={x,y};}
+},{passive:false});
+canvas.addEventListener('touchend',()=>{isDragging=false;isDraggingCharged=false;});
+
+window.addEventListener('resize',resizeCanvas);
+resizeCanvas();
+selectMolecule('CO2');
+render();
+</script>
+</body>
+</html>
